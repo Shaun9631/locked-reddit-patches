@@ -1,0 +1,139 @@
+name: Build locked patches
+
+# Rebuilds Morphe's latest release with the Reddit NSFW block locked on
+# (see lock/apply_lock.py), signs it and publishes it for Morphe Manager.
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Rebuild even if this version is already published'
+        type: boolean
+        default: false
+  push:
+    branches:
+      - main
+    paths:
+      - 'lock/**'
+      - '.github/workflows/build-locked.yml'
+      - 'morphe-signing.pub'
+
+concurrency:
+  group: build-locked
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: read
+    steps:
+      - name: Checkout this repo
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Find Morphe's latest release
+        id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          tag=$(gh api repos/MorpheApp/morphe-patches/releases/latest --jq .tag_name)
+          # The lock revision changes whenever the lock itself changes, so a new lock gets a new release.
+          lock_revision=$(git rev-list --count HEAD -- lock .github/workflows/build-locked.yml morphe-signing.pub)
+          version="${tag#v}-locked.${lock_revision}"
+          echo "upstream_tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" > /dev/null 2>&1 && [ "$FORCE" != "true" ]; then
+            echo "v$version is already published."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout Morphe ${{ steps.version.outputs.upstream_tag }}
+        if: steps.version.outputs.build == 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: MorpheApp/morphe-patches
+          ref: ${{ steps.version.outputs.upstream_tag }}
+          path: upstream
+          persist-credentials: false
+
+      - name: Apply the lock
+        if: steps.version.outputs.build == 'true'
+        run: |
+          python3 lock/apply_lock.py upstream
+          # Sign with this repo's key if it has one. Morphe's own public key must never be used.
+          rm -f upstream/morphe-signing.pub
+          if [ -f morphe-signing.pub ]; then cp morphe-signing.pub upstream/morphe-signing.pub; fi
+          sed -i "s/^version = .*/version = ${{ steps.version.outputs.version }}/" upstream/gradle.properties
+          grep -q "^version = ${{ steps.version.outputs.version }}$" upstream/gradle.properties
+
+      - name: Setup Java
+        if: steps.version.outputs.build == 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Build
+        if: steps.version.outputs.build == 'true'
+        working-directory: upstream
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MORPHE_SIGNING_KEY: ${{ secrets.MORPHE_SIGNING_KEY }}
+        run: ./gradlew :patches:buildAndroid -PpatchesName="Shaun's Locked Patches" --no-daemon
+
+      - name: Check the bundle is signed
+        if: steps.version.outputs.build == 'true'
+        run: |
+          bundle="upstream/patches/build/libs/patches-${{ steps.version.outputs.version }}.mpp"
+          ls -l "$bundle"
+          if [ -f morphe-signing.pub ]; then
+            tail -c 200 "$bundle" | grep -q "MorpheSig1 $(tr -d '\n' < morphe-signing.pub)"
+          else
+            echo "::warning::No morphe-signing.pub in this repo, so the bundle is unsigned."
+          fi
+
+      - name: Publish
+        if: steps.version.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          UPSTREAM_TAG: ${{ steps.version.outputs.upstream_tag }}
+        run: |
+          notes="Morphe Patches $UPSTREAM_TAG with the Reddit NSFW block locked on. Upstream changes: https://github.com/MorpheApp/morphe-patches/releases/tag/$UPSTREAM_TAG"
+          gh release delete "v$VERSION" --yes --cleanup-tag 2> /dev/null || true
+          gh release create "v$VERSION" "upstream/patches/build/libs/patches-$VERSION.mpp" \
+            --title "v$VERSION" --notes "$notes"
+
+          python3 - <<'EOF'
+          import json, os
+          from datetime import datetime, timezone
+          version = os.environ["VERSION"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          bundle = {
+              "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"),
+              "description": f"## {version}\n\nMorphe Patches {os.environ['UPSTREAM_TAG']} with the Reddit NSFW block locked on.",
+              "download_url": f"https://github.com/{repo}/releases/download/v{version}/patches-{version}.mpp",
+              "signature_download_url": "",
+              "version": version,
+          }
+          if os.path.exists("morphe-signing.pub"):
+              bundle["public_key"] = open("morphe-signing.pub").read().strip()
+          with open("patches-bundle.json", "w") as f:
+              json.dump(bundle, f, indent=2)
+              f.write("\n")
+          EOF
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add patches-bundle.json
+          git commit -m "chore: Release v$VERSION"
+          git push
