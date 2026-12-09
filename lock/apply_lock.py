@@ -81,14 +81,30 @@ EDITS = {
             "import app.morphe.patches.reddit.misc.version.versionCheckPatch\n",
             "import app.morphe.patches.reddit.misc.version.versionCheckPatch\n"
             "import app.morphe.patches.reddit.nsfw.fixNsfwWarningPatch\n"
+            "import app.morphe.patches.reddit.nsfw.lockedNsfwFeedFilterPatch\n"
             "import app.morphe.patches.reddit.nsfw.permanentNsfwPatch\n",
         ),
         (
             "    dependsOn(\n        sharedExtensionPatch,\n",
-            "    dependsOn(\n        permanentNsfwPatch,\n        fixNsfwWarningPatch,\n        sharedExtensionPatch,\n",
+            "    dependsOn(\n        permanentNsfwPatch,\n        fixNsfwWarningPatch,\n"
+            "        lockedNsfwFeedFilterPatch,\n        sharedExtensionPatch,\n",
+        ),
+    ],
+    # 5. The feed filter (lock/files) reads Reddit's NSFW tag of posts. Reddit's post model has
+    #    this method, Morphe's compile-only stub of it does not.
+    "extensions/reddit/stub/src/main/java/com/reddit/domain/model/Link.java": [
+        (
+            "    public String getKindWithId() {\n",
+            "    public boolean getOver18() {\n"
+            "        throw new UnsupportedOperationException(\"Stub\");\n"
+            "    }\n\n"
+            "    public String getKindWithId() {\n",
         ),
     ],
 }
+
+# New files, copied from lock/files to the same path in the checkout. They must not exist there yet.
+NEW_FILES_DIR = Path(__file__).resolve().parent / "files"
 
 
 def main() -> None:
@@ -109,6 +125,16 @@ def main() -> None:
                 continue
             text = text.replace(old, new)
         path.write_text(text, encoding="utf-8", newline="\n")
+    for source in sorted(NEW_FILES_DIR.rglob("*")):
+        if not source.is_file():
+            continue
+        relative_path = source.relative_to(NEW_FILES_DIR)
+        target = root / relative_path
+        if target.exists():
+            failures.append(f"{relative_path.as_posix()}: Morphe now has a file with this name")
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(source.read_bytes())
     if failures:
         sys.exit("Lock not applied, Morphe's code changed:\n  " + "\n  ".join(failures))
     print("Lock applied.")

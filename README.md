@@ -13,6 +13,9 @@ project. All other patches are the same as Morphe's.
 - Its toggle in Reddit's Morphe settings shows as on and is greyed out.
 - The NSFW patches are dependencies of Morphe's Reddit settings patch, so they are applied even
   if they are unticked in Morphe Manager.
+- Every post Reddit tags NSFW is removed from all feeds, including posts in communities that
+  are not NSFW, which Reddit otherwise shows blurred with media that can still be played. This
+  filter ([`lock/files`](lock/files)) has no setting and cannot be unticked.
 - Patching fails on Reddit versions older than 2026.40.0, where the block would not work.
 
 ## How releases are made
