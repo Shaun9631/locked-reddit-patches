@@ -1,6 +1,6 @@
 name: Build locked patches
 
-# Rebuilds Morphe's latest release with the Reddit NSFW block locked on
+# Rebuilds Morphe's latest release with the changes in lock/.
 # (see lock/apply_lock.py), signs it and publishes it for Morphe Manager.
 
 on:
@@ -115,7 +115,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           UPSTREAM_TAG: ${{ steps.version.outputs.upstream_tag }}
         run: |
-          notes="Morphe Patches $UPSTREAM_TAG with the Reddit NSFW block locked on. Upstream changes: https://github.com/MorpheApp/morphe-patches/releases/tag/$UPSTREAM_TAG"
+          notes="Based on Morphe Patches $UPSTREAM_TAG: https://github.com/MorpheApp/morphe-patches/releases/tag/$UPSTREAM_TAG"
           gh release delete "v$VERSION" --yes --cleanup-tag 2> /dev/null || true
           gh release create "v$VERSION" "upstream/patches/build/libs/patches-$VERSION.mpp" \
             --title "v$VERSION" --notes "$notes"
@@ -127,7 +127,7 @@ jobs:
           repo = os.environ["GITHUB_REPOSITORY"]
           bundle = {
               "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"),
-              "description": f"## {version}\n\nMorphe Patches {os.environ['UPSTREAM_TAG']} with the Reddit NSFW block locked on.",
+              "description": f"## {version}\n\nBased on Morphe Patches {os.environ['UPSTREAM_TAG']}.",
               "download_url": f"https://github.com/{repo}/releases/download/v{version}/patches-{version}.mpp",
               "signature_download_url": "",
               "version": version,
