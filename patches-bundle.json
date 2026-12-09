@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-09T18:19:11",
-  "description": "## 2.5.0-locked.3\n\nMorphe Patches v2.5.0 with the Reddit NSFW block locked on.",
-  "download_url": "https://github.com/Shaun9631/locked-reddit-patches/releases/download/v2.5.0-locked.3/patches-2.5.0-locked.3.mpp",
+  "created_at": "2026-12-09T18:36:15",
+  "description": "## 2.5.0-locked.4\n\nMorphe Patches v2.5.0 with the Reddit NSFW block locked on.",
+  "download_url": "https://github.com/Shaun9631/locked-reddit-patches/releases/download/v2.5.0-locked.4/patches-2.5.0-locked.4.mpp",
   "signature_download_url": "",
-  "version": "2.5.0-locked.3"
+  "version": "2.5.0-locked.4"
 }
