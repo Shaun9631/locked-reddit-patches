@@ -20,7 +20,8 @@ import app.morphe.extension.shared.Utils;
 /**
  * Removes every post that Reddit tags NSFW from all feeds, including posts in communities
  * that are not NSFW. Reddit otherwise shows these posts blurred, and their media can still
- * be played from the feed. There is no setting, this is always on.
+ * be played from the feed. Also removes posts that match the words of {@link LockedBlocklist}.
+ * There is no setting, this is always on.
  */
 @SuppressWarnings("unused")
 public final class LockedNsfwFeedFilterPatch {
@@ -51,17 +52,26 @@ public final class LockedNsfwFeedFilterPatch {
     }
 
     /**
-     * @return If the post, or the post it crossposts, is tagged NSFW.
+     * @return If the post, or the post it crossposts, is tagged NSFW or matches the blocklist.
      */
     private static boolean isNsfw(Link link) {
-        if (link.getOver18()) return true;
+        if (isBlocked(link)) return true;
         List<Link> parents = link.getCrossPostParentList();
         if (parents != null) {
             for (Link parent : parents) {
-                if (parent != null && parent.getOver18()) return true;
+                if (parent != null && isBlocked(parent)) return true;
             }
         }
         return false;
+    }
+
+    private static boolean isBlocked(Link link) {
+        if (link.getOver18()) return true;
+        if (LockedBlocklist.isEmpty()) return false;
+        return LockedBlocklist.matchesName(link.getSubreddit())
+                || LockedBlocklist.matchesText(link.getTitle())
+                || LockedBlocklist.matchesText(link.getSelftext())
+                || LockedBlocklist.matchesText(link.getLinkFlairText());
     }
 
     private static boolean isNsfwId(@Nullable String linkId) {

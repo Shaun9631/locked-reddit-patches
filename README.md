@@ -16,6 +16,11 @@ project. All other patches are the same as Morphe's.
 - Every post Reddit tags NSFW is removed from all feeds, including posts in communities that
   are not NSFW, which Reddit otherwise shows blurred with media that can still be played. This
   filter ([`lock/files`](lock/files)) has no setting and cannot be unticked.
+- Posts are also removed when their title, text, flair or community name contains a word from
+  the `BLOCKLIST` repository secret (Settings > Secrets and variables > Actions), one word or
+  phrase per line. A word also matches longer words that start with it, and matches anywhere
+  in community names. The list is never in this repo; it is added to the app when it is built.
+  After editing the secret, run the workflow (Actions > Build locked patches > Run workflow).
 - Patching fails on Reddit versions older than 2026.40.0, where the block would not work.
 
 ## How releases are made

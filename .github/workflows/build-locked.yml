@@ -42,11 +42,16 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FORCE: ${{ inputs.force }}
+          BLOCKLIST: ${{ secrets.BLOCKLIST }}
         run: |
           tag=$(gh api repos/MorpheApp/morphe-patches/releases/latest --jq .tag_name)
           # The lock revision changes whenever the lock itself changes, so a new lock gets a new release.
           lock_revision=$(git rev-list --count HEAD -- lock .github/workflows/build-locked.yml morphe-signing.pub)
           version="${tag#v}-locked.${lock_revision}"
+          # A short fingerprint of the blocklist, so editing the secret also gets a new release.
+          if [ -n "$BLOCKLIST" ]; then
+            version="$version.b$(printf '%s' "$BLOCKLIST" | sha256sum | cut -c1-6)"
+          fi
           echo "upstream_tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if gh release view "v$version" > /dev/null 2>&1 && [ "$FORCE" != "true" ]; then
@@ -67,6 +72,8 @@ jobs:
 
       - name: Apply the lock
         if: steps.version.outputs.build == 'true'
+        env:
+          BLOCKLIST: ${{ secrets.BLOCKLIST }}
         run: |
           python3 lock/apply_lock.py upstream
           # Sign with this repo's key if it has one. Morphe's own public key must never be used.

@@ -6,6 +6,8 @@ Every edit must match exactly once. If Morphe changes the code an edit targets,
 this script fails, so the build stops instead of publishing an unlocked bundle.
 """
 
+import base64
+import os
 import sys
 from pathlib import Path
 
@@ -107,6 +109,26 @@ EDITS = {
 NEW_FILES_DIR = Path(__file__).resolve().parent / "files"
 
 
+BLOCKLIST_FILE = "extensions/reddit/src/main/java/app/morphe/extension/reddit/patches/LockedBlocklist.java"
+BLOCKLIST_PLACEHOLDER = '"" /* BLOCKLIST */'
+
+
+def insert_blocklist(root: Path) -> None:
+    """Writes the BLOCKLIST environment variable (the repo secret) into the app, as Base64.
+
+    The words are never printed. Without the variable the blocklist stays empty.
+    """
+    path = root / BLOCKLIST_FILE
+    text = path.read_text(encoding="utf-8")
+    if text.count(BLOCKLIST_PLACEHOLDER) != 1:
+        sys.exit("Lock not applied: the blocklist placeholder is missing")
+    blocklist = os.environ.get("BLOCKLIST", "")
+    encoded = base64.b64encode(blocklist.encode("utf-8")).decode("ascii")
+    path.write_text(text.replace(BLOCKLIST_PLACEHOLDER, f'"{encoded}"'), encoding="utf-8", newline="\n")
+    words = sum(1 for line in blocklist.splitlines() if line.strip() and not line.strip().startswith("#"))
+    print(f"Blocklist: {words} words.")
+
+
 def main() -> None:
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -135,6 +157,8 @@ def main() -> None:
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(source.read_bytes())
+    if not failures:
+        insert_blocklist(root)
     if failures:
         sys.exit("Lock not applied, Morphe's code changed:\n  " + "\n  ".join(failures))
     print("Lock applied.")
